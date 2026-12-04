@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic Management - Cloud Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box;font-family:Arial}body{margin:0;background:#0f172a;color:white}
+header{background:#1e293b;padding:15px;display:flex;justify-content:space-between}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:12px}
+.stat{background:#1e293b;padding:15px;border-radius:10px;text-align:center}
+.stat b{font-size:24px;color:#38bdf8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding:12px}
+.card{background:#1e293b;padding:15px;border-radius:12px}
+.bar{height:10px;background:#334155;border-radius:5px;overflow:hidden;margin:8px 0}
+.fill{height:100%;background:#22c55e}
+.fill.yellow{background:#eab308}.fill.red{background:#ef4444}
+button{background:#38bdf8;border:none;padding:8px 15px;border-radius:6px;cursor:pointer}
+#alerts{background:#fef3c7;color:#92400e;padding:12px;margin:12px;border-radius:10px}
+canvas{background:white;border-radius:10px;padding:10px}
+</style>
+</head>
+<body>
+<header><h3 style="margin:0">🚦 Cloud Traffic Management</h3><span id="clock"></span></header>
+
+<div id="alerts">Loading alerts...</div>
+
+<div class="stats">
+  <div class="stat">Total Vehicles<br><b id="totalVeh">0</b></div>
+  <div class="stat">Avg Speed<br><b id="avgSpeed">0 km/h</b></div>
+  <div class="stat">Junctions<br><b>5 Live</b></div>
+  <div class="stat">Status<br><b id="overall">🟢 Normal</b></div>
+</div>
+
+<div class="grid" id="junctionGrid"></div>
+
+<div style="padding:12px">
+  <h3>📊 Analytics - Avg Vehicles per Junction</h3>
+  <canvas id="chart" height="200"></canvas>
+  <br><button onclick="loadAll()">🔄 Refresh Now</button>
+  <p style="color:#94a3b8;font-size:13px">Streaming: Simulated IoT Sensors → Flask Processing → Dashboard (3 sec interval). In production: Kafka / Kinesis + Cloud Functions.</p>
+</div>
+
+<script>
+let chart;
+async function loadAll(){
+  let res = await fetch('/api/live'); let data = await res.json();
+  let grid = document.getElementById("junctionGrid"); grid.innerHTML="";
+  let total=0, speedSum=0;
+  data.forEach(j=>{
+    total+=j.vehicles; speedSum+=j.avg_speed;
+    let color = j.vehicles>180?"red":j.vehicles>100?"yellow":"";
+    let pct = j.congestion;
+    grid.innerHTML+=`<div class="card"><b>${j.junction}</b><br><small>${j.junction_id} • Updated ${j.timestamp}</small><h2>${j.vehicles} vehicles</h2><p>Avg Speed: ${j.avg_speed} km/h • Signal: ${j.signal_time}s</p><div class="bar"><div class="fill ${color}" style="width:${pct}%"></div></div><p>${j.status} • Congestion ${pct}%</p></div>`;
+  });
+  document.getElementById("totalVeh").innerText=total;
+  document.getElementById("avgSpeed").innerText=Math.round(speedSum/data.length)+" km/h";
+  document.getElementById("overall").innerText= total>600?"🔴 Heavy":"🟢 Normal";
+
+  let a = await fetch('/api/alerts'); let alerts = await a.json();
+  document.getElementById("alerts").innerHTML = alerts.join("<br>");
+
+  let an = await fetch('/api/analytics'); let ana = await an.json();
+  let labels = ana.map(x=>x.name.split("-")[1]||x.name);
+  let vals = ana.map(x=>x.avg_vehicles);
+  if(chart) chart.destroy();
+  chart = new Chart(document.getElementById("chart"), {type:'bar', data:{labels:labels, datasets:[{label:'Avg Vehicles', data:vals, backgroundColor:'#38bdf8'}]}});
+}
+setInterval(loadAll, 3000);
+setInterval(()=>{document.getElementById("clock").innerText=new Date().toLocaleTimeString()},1000);
+loadAll();
+</script>
+</body>
+</html>
